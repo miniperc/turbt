@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TURBT Endoscopic Resection &amp; Safety Simulator v1.0 PRO</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header>
+  <div class="header-row-1">
+    <div class="brand">
+      <span>TURBT SURGICAL SIMULATOR</span>
+      <span class="v-badge">v1.0 PRO</span>
+    </div>
+
+    <select id="caseSelect" title="Select Clinical TURBT Scenario"></select>
+
+    <div class="top-brief-strip" id="topBriefStrip">
+      Loading clinical TURBT briefing...
+    </div>
+  </div>
+
+  <div class="header-row-2">
+    <button id="btnLens30" class="active" onclick="setLens(30)">30° Lens</button>
+    <button id="btnLens70" onclick="setLens(70)">70° Lens (Dome/Ant)</button>
+    <button id="btnSuprapubic" onclick="toggleSuprapubic()" title="Assistant applies suprapubic abdominal pressure to push the bladder dome down into loop reach">
+      ✋ Suprapubic Pressure: OFF
+    </button>
+    <button id="btnBlueLight" onclick="toggleBlueLight()" title="Toggle Photodynamic Blue Light / NBI to expose flat Carcinoma in Situ (CIS)">
+      🔵 Blue Light / NBI: OFF
+    </button>
+
+    <button id="examModeBtn" onclick="toggleExamMode()" style="border-color:#a855f7;color:#e9d5ff;font-weight:700;">
+      🎓 Exam Mode: OFF
+    </button>
+
+    <div style="margin-left:auto;display:flex;align-items:center;gap:5px;">
+      <span class="stat-pill" id="volPill">Bladder: 160 mL (Half-Full)</span>
+      <span class="stat-pill" id="clearPill">Tumor Cleared: 0%</span>
+      <span class="stat-pill" id="bleedPill" style="color:#4ade80;">Bleeders: 0</span>
+    </div>
+  </div>
+</header>
+
+<div class="workspace">
+  <!-- COLUMN 1: ENDOSCOPIC CYSTOSCOPY & RESECTOSCOPE MONITOR -->
+  <div class="col">
+    <div class="card">
+      <div class="card-header">
+        <span>ENDOSCOPIC CYSTOSCOPY VIEW (DRAG = MOVE LOOP | HOLD [C] / LEFT-DRAG = CUT | [B] / RIGHT-CLICK = COAG)</span>
+        <span id="scopeReadout" style="color:var(--accent);font-family:monospace;">30° Lens | Bipolar | 160 mL</span>
+      </div>
+      <div class="canvas-box">
+        <canvas id="scopeCanvas"></canvas>
+        <div id="scopeAlert" class="alert-flash"></div>
+
+        <div class="scope-toolbar">
+          <button id="btnModeCut" class="cut-active" onclick="setFootMode('cut')">⚡ YELLOW PEDAL: PURE CUT [C]</button>
+          <button id="btnModeCoag" onclick="setFootMode('coag')">🔵 BLUE PEDAL: COAGULATE [B]</button>
+          <button onclick="flushBladder()" style="border-color:#38bdf8;color:#7dd3fc;" title="Evacuate chips & flush red irrigation fluid clear (Ellik Evacuator)">
+            💧 Ellik Flush &amp; Drain
+          </button>
+          <button onclick="resectCurrentSwipe()" style="background:#15803d;border-color:#22c55e;color:#fff;font-weight:700;" title="Perform one controlled resectoscope loop stroke at current depth">
+            ✂ Take Single Bite [SPACE]
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- COLUMN 2: BLADDER ANATOMICAL MAP + HISTOLOGIC WALL-DEPTH CROSS-SECTION (CHEAT VIEW) -->
+  <div class="col">
+    <div class="card" style="flex: 0.88;">
+      <div class="card-header">
+        <span>BLADDER ANATOMICAL MAP (CLICK ANY WALL ZONE TO INSPECT WITH CYSTOSCOPE)</span>
+        <span id="zoneLabel" style="color:#fde047;font-family:monospace;">Zone: Posterior Wall</span>
+      </div>
+      <div class="canvas-box"><canvas id="mapCanvas"></canvas></div>
+    </div>
+
+    <div class="card" style="flex: 1.12;">
+      <div class="card-header">
+        <div style="display:flex;gap:5px;align-items:center;">
+          <span class="cheat-tag">⚠️ CHEAT VIEW (Not in Real OR)</span>
+          <span>HISTOLOGIC BLADDER WALL DEPTH &amp; LOOP PENETRATION</span>
+        </div>
+        <button id="blindBtn" onclick="toggleCheatView()" style="background:#b45309;border-color:#f59e0b;color:#fff;font-weight:800;padding:2px 7px;font-size:9.8px;">
+          🙈 Hide Cheat View
+        </button>
+      </div>
+      <div class="canvas-box">
+        <canvas id="histCanvas"></canvas>
+        <div id="cheatBlindOverlay" class="blind-overlay">
+          <div style="font-size:13.5px;font-weight:900;color:#fde047;">🔒 REAL OR BLIND MODE ACTIVE</div>
+          <p style="font-size:11px;color:#cbd5e1;max-width:390px;line-height:1.4;">
+            In the real OR, judge your resection depth purely by endoscopic visual landmarks: <b>Papillary Fronds &rarr; Smooth Lamina Propria &rarr; Criss-Crossing Detrusor Muscle Fibers &rarr; Yellow Perivesical Fat (Stop!)</b>.
+          </p>
+          <button onclick="toggleCheatView()" style="background:#1e293b;border:1px solid #38bdf8;color:#7dd3fc;padding:5px 12px;font-weight:700;font-size:10.5px;">
+            👁️ Peek at Wall Cross-Section
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- COLUMN 3: STEP-BY-STEP OR GUIDE, ENERGY/IRRIGATION & SPECIMEN JARS -->
+  <div class="sidebar">
+    <div class="coach-card">
+      <div class="coach-head">
+        <span style="font-size:10.5px;font-weight:800;color:var(--accent);">STEP-BY-STEP TURBT GUIDE</span>
+        <button onclick="resetCase()" style="padding:1px 7px;font-size:9.8px;">Reset Case</button>
+      </div>
+      <div id="casePlaybookBox" style="font-size:10px;line-height:1.3;margin-bottom:4px;color:#cbd5e1;"></div>
+      <ul class="coach-list" id="coachList"></ul>
+    </div>
+
+    <div class="hint-banner" id="liveHintBox">
+      <b>💡 Hint:</b> Inspect the bladder, set your energy &amp; bladder volume, resect the exophytic tumor into Jar 1, then switch to Jar 2 for a clean deep detrusor base biopsy!
+    </div>
+
+    <!-- Specimen Jars (Fractional Resection Tracking!) -->
+    <div class="jar-grid">
+      <div class="jar-box selected-jar" id="jar1Box" onclick="selectSpecimenJar(1)" style="cursor:pointer;">
+        <div style="font-weight:800;color:#38bdf8;">🧪 JAR 1: MAIN TUMOR</div>
+        <div id="jar1Stats" style="color:#cbd5e1;margin-top:2px;">Chips: 0 | Active</div>
+      </div>
+      <div class="jar-box" id="jar2Box" onclick="selectSpecimenJar(2)" style="cursor:pointer;">
+        <div style="font-weight:800;color:#fde047;">🧪 JAR 2: DEEP BASE</div>
+        <div id="jar2Stats" style="color:#94a3b8;margin-top:2px;">Muscle: NO</div>
+      </div>
+    </div>
+
+    <div class="ctrl-panel">
+      <div class="sec-label"><span>Electrosurgery &amp; Anesthesia Safety</span></div>
+      <div class="grid-3">
+        <button id="btnEnergyMono" onclick="setEnergy('monopolar')">Monopolar</button>
+        <button id="btnEnergyBi" class="active" onclick="setEnergy('bipolar')">Bipolar (Saline)</button>
+        <button id="btnObtBlock" onclick="toggleObturatorBlock()" title="Ask anesthesia for Obturator Nerve Block or full neuromuscular paralysis to prevent lateral wall kick">
+          Obt. Block: OFF
+        </button>
+      </div>
+
+      <div class="sl-row">
+        <div class="sl-head"><span>Cut / Coag Power Setting</span><span class="sl-val" id="vPower">100 W (Std)</span></div>
+        <input type="range" id="sPower" min="40" max="160" step="10" value="100">
+        <div class="sl-sub"><span>◄ Low Power (40W Safe)</span><span>High Power (160W Kick Risk!) ►</span></div>
+      </div>
+
+      <div class="sec-label" style="margin-top:3px;"><span>Bladder Volume &amp; Resectoscope Loop Depth</span></div>
+      <div class="sl-row">
+        <div class="sl-head"><span>Bladder Irrigation Volume (mL)</span><span class="sl-val" id="vVol">160 mL</span></div>
+        <input type="range" id="sVol" min="50" max="420" step="10" value="160">
+        <div class="sl-sub"><span>◄ Collapsed (50mL)</span><span style="color:#4ade80;">Ideal (150mL)</span><span style="color:#f87171;">Over-Full Thin Wall ►</span></div>
+      </div>
+
+      <div class="sl-row">
+        <div class="sl-head"><span>Loop Cutting Bite Depth [Scroll / ↑↓]</span><span class="sl-val" id="vBite">1.2 mm (Superficial)</span></div>
+        <input type="range" id="sBite" min="0.4" max="3.2" step="0.2" value="1.2">
+        <div class="sl-sub"><span>◄ Shallow Shave (0.4mm)</span><span>Deep Bite (3.2mm Perf Risk!) ►</span></div>
+      </div>
+
+      <button style="background:#15803d;border-color:#22c55e;font-weight:800;padding:8px;font-size:11.5px;margin-top:4px;" onclick="finishTURBT()">
+        🏁 FINISH TURBT &amp; SEND SPECIMENS TO PATHOLOGY
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- AUTOMATIC PATHOLOGY & OSATS SAFETY REPORT MODAL -->
+<div id="turbtReviewModal" class="review-modal">
+  <div class="review-card">
+    <div class="review-top">
+      <div>
+        <div id="revCaseTitle" style="font-size:14px;font-weight:800;color:#f8fafc;">TURBT PATHOLOGY &amp; SURGICAL SAFETY DEBRIEF</div>
+        <div id="revVerdictSub" style="font-size:11.5px;color:#94a3b8;margin-top:2px;"></div>
+      </div>
+      <div id="revGradeBadge" class="grade-badge" style="color:#4ade80;">A</div>
+    </div>
+    <table class="cmp-table">
+      <thead>
+        <tr><th>Surgical Metric</th><th>Your Result</th><th>Gold Standard</th><th>Clinical Consequence</th></tr>
+      </thead>
+      <tbody id="revCompareBody"></tbody>
+    </table>
+    <div class="rev-sec">
+      <h4>1. Technical Debrief &amp; Complications</h4>
+      <ul class="rev-list" id="revHowToImprove"></ul>
+    </div>
+    <div class="rev-sec">
+      <h4>2. Case-Specific Oncologic &amp; Safety Pearl</h4>
+      <ul class="rev-list" id="revCaseNotes"></ul>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;">
+      <button onclick="document.getElementById('turbtReviewModal').style.display='none'; resetCase();" style="background:#15803d;border-color:#22c55e;color:#fff;font-weight:700;padding:8px 14px;">
+        🔄 Retry Case
+      </button>
+      <button onclick="document.getElementById('turbtReviewModal').style.display='none'" style="background:#0284c7;border-color:#38bdf8;color:#fff;font-weight:800;padding:8px 16px;">
+        Continue Inspecting
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const v = Date.now();
+  document.querySelector('link[rel="stylesheet"]').href = 'styles.css?v=' + v;
+  ['cases.js', 'engine.js', 'renderer.js'].forEach(src => {
+    const s = document.createElement('script');
+    s.src = src + '?v=' + v;
+    s.async = false;
+    document.body.appendChild(s);
+  });
+</script>
+</body>
+</html>
+<!-- === END OF FILE index.html === -->
